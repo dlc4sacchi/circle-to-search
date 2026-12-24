@@ -1,7 +1,7 @@
 # Demo media
 
-`circle-to-search-demo.mp4` is the compact 1280×720 demo included in the
-repository README. It is the sound-enabled export of the four scripted scenes under
+`circle-to-search-demo.gif` is the inline README preview. The compact
+`circle-to-search-demo.mp4` is the sound-enabled 1280×720 export of the four scripted scenes under
 [`tools/video`](../../tools/video).
 
 To rebuild it locally, follow the recording and editing instructions in
