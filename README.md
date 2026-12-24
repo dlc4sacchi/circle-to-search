@@ -17,7 +17,7 @@
 
 ## Demo
 
-<video controls width="100%" preload="metadata" src="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo-4k.mp4"></video>
+<video controls width="100%" preload="metadata" src="docs/media/circle-to-search-demo-4k.mp4"></video>
 
 [Watch the demo on YouTube](https://youtu.be/TskP5mKt7io) or [open the GitHub Pages player](https://dlc4sacchi.github.io/circle-to-search/demo.html). The inline player uses the full-resolution 4K MP4 hosted in this repository.
 
