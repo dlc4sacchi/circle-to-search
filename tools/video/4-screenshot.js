@@ -1,0 +1,28 @@
+// The same search from GNOME's own screenshot tool.
+await scene('Slow Rooms', 1560, 560);
+await sleep(300);
+await keys('Print', 'Print');
+await until(() => Main.screenshotUI.visible);
+note('tool');
+await sleep(620);
+await go(1476, 948, 620);
+await sleep(100);
+press();
+await during(800, t => { const e = smooth(t); put(1476 - 356 * e, 948 - 324 * e); });
+release();
+await sleep(320);
+const lens = ext._button._button;
+const [lx, ly] = lens.get_transformed_position(), [lw, lh] = lens.get_transformed_size();
+await go(lx + lw * 0.55, ly + lh * 0.55, 650);
+await sleep(260);
+await tap();
+await until(() => !Main.screenshotUI.visible);
+note('closed');
+speed(1);
+await browser();
+await sleep(400);
+await go(1180, 760, 800);
+await sleep(4200);
+await scroll(18, 1100);
+await sleep(3200);
+note('end');

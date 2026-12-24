@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.circle-to-search" path="/org/gnome/shell/extensions/circle-to-search/">
+    <!-- The shell uses the name of this key for the shortcut, across all extensions. -->
+    <key name="circle-to-search-shortcut" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;c']</default>
+      <summary>Shortcut that starts a search from anywhere</summary>
+    </key>
+    <key name="show-indicator" type="b">
+      <default>true</default>
+      <summary>Show the button in the top bar</summary>
+    </key>
+    <key name="show-screenshot-button" type="b">
+      <default>true</default>
+      <summary>Show the Google Lens button in the screenshot tool</summary>
+    </key>
+    <key name="instant-search" type="b">
+      <default>true</default>
+      <summary>Search shortly after something is circled, without confirming</summary>
+    </key>
+    <key name="recognize-text" type="b">
+      <default>true</default>
+      <summary>Find selectable text on this device</summary>
+    </key>
+  </schema>
+</schemalist>

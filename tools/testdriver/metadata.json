@@ -1,0 +1,1 @@
+{"uuid":"c2s-testdriver@local","name":"C2S Test Driver","description":"Test-only: lets tools/drive.py script the nested shell. Never install this in a real session.","shell-version":["51"],"version":1}

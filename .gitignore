@@ -1,0 +1,15 @@
+schemas/gschemas.compiled
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.shell-extension.zip
+tests/pages/*.jpg
+tests/pages/*.png
+helper/bench/out/
+docs/design/references/*.png
+docs/design/references/*.webp
+build/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

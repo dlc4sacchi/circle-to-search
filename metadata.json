@@ -1,0 +1,9 @@
+{
+  "uuid": "circle-to-search@saint.local",
+  "name": "Circle to Search",
+  "description": "Circle, tap or select anything on your screen to search it with Google Lens. Adds a Circle to Search button to the screenshot tool.",
+  "shell-version": ["51"],
+  "settings-schema": "org.gnome.shell.extensions.circle-to-search",
+  "gettext-domain": "circle-to-search",
+  "version-name": "1.0"
+}
