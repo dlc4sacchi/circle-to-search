@@ -17,14 +17,9 @@
 
 ## Demo
 
-<p align="center">
-  <video controls poster="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.png" width="960">
-    <source src="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4" type="video/mp4">
-    <a href="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4">Watch the demo video</a>
-  </video>
-</p>
+![](https://github.com/user-attachments/assets/3012d0e2-5687-43ef-bdf2-e04b32490836)
 
-If the video player is not available, [open the MP4 directly](https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4).
+The full-resolution video is also available as [`docs/media/circle-to-search-demo.mp4`](docs/media/circle-to-search-demo.mp4).
 
 ## Features
 
