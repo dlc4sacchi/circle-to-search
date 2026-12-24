@@ -18,12 +18,13 @@
 ## Demo
 
 <p align="center">
-  <video src="docs/media/circle-to-search-demo.mp4" controls poster="docs/media/circle-to-search-demo.png" width="960">
-    <a href="docs/media/circle-to-search-demo.mp4">Watch the demo video</a>
+  <video controls poster="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.png" width="960">
+    <source src="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4" type="video/mp4">
+    <a href="https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4">Watch the demo video</a>
   </video>
 </p>
 
-If the video player is not available, [open the MP4 directly](docs/media/circle-to-search-demo.mp4).
+If the video player is not available, [open the MP4 directly](https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4).
 
 ## Features
 
