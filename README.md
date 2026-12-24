@@ -17,7 +17,7 @@
 
 ## Demo
 
-![](https://github.com/user-attachments/assets/3012d0e2-5687-43ef-bdf2-e04b32490836)
+https://github.com/user-attachments/assets/3012d0e2-5687-43ef-bdf2-e04b32490836
 
 The full-resolution video is also available as [`docs/media/circle-to-search-demo.mp4`](docs/media/circle-to-search-demo.mp4).
 
