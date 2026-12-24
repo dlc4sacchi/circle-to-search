@@ -1,6 +1,5 @@
 * text=auto
 *.mp4 binary
-*.gif binary
 *.png binary
 *.jpg binary
 *.webp binary

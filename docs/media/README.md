@@ -1,6 +1,5 @@
 # Demo media
 
-`circle-to-search-demo.gif` is the inline README preview. The compact
 `circle-to-search-demo.mp4` is the sound-enabled 1280×720 export of the four scripted scenes under
 [`tools/video`](../../tools/video).
 

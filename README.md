@@ -17,7 +17,7 @@
 
 ## Demo
 
-![Circle to Search demo](docs/media/circle-to-search-demo.gif)
+<video src="https://github.com/user-attachments/assets/c6ed100d-fc73-46c2-93c8-b0ba260e5fc9" controls width="960"></video>
 
 The compact MP4 is available for download [here](https://raw.githubusercontent.com/dlc4sacchi/circle-to-search/main/docs/media/circle-to-search-demo.mp4).
 
