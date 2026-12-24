@@ -19,7 +19,7 @@
 
 <video src="https://github.com/user-attachments/assets/3012d0e2-5687-43ef-bdf2-e04b32490836" controls width="960"></video>
 
-The full-resolution video is also available as [`docs/media/circle-to-search-demo.mp4`](docs/media/circle-to-search-demo.mp4).
+The compact MP4 is also available at [`docs/media/circle-to-search-demo.mp4`](docs/media/circle-to-search-demo.mp4).
 
 ## Features
 
