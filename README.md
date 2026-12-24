@@ -19,7 +19,6 @@
 
 https://github.com/user-attachments/assets/6c98852f-5068-43ec-93bc-5a5442ec938f
 
-The inline player above is the GitHub-hosted demo attachment. You can also [watch the full demo on YouTube](https://youtu.be/TskP5mKt7io), [open the GitHub Pages player](https://dlc4sacchi.github.io/circle-to-search/demo.html), or [download the full-resolution 4K MP4](https://github.com/dlc4sacchi/circle-to-search/releases/download/demo-4k/circle-to-search-demo-4k.mp4).
 
 ## Features
 
