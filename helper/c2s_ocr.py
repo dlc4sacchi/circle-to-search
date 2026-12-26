@@ -1,5 +1,6 @@
 """PP-OCRv6 text detection + recognition on the CPU, tuned for screenshots."""
 import hashlib
+import json
 import logging
 import os
 import re
@@ -11,7 +12,7 @@ import cv2
 import numpy as np
 
 from c2s_layout import assign_blocks, assign_panes, border_between, merge_row_fragments
-from c2s_words import split_words
+from c2s_words import is_cjk, snap_to_gaps, split_words
 
 log = logging.getLogger("c2s.ocr")
 REC_H = 48
@@ -256,31 +257,133 @@ def split_at_rules(img, box):
     return out or [box]
 
 
+_INDIC = re.compile("[\u0900-\u0eff]")
+LANGUAGES = json.loads(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "languages.json"), encoding="utf-8").read())
+MAIN = "latin"                     # reads most of what is on most screens, so it goes first
+
+
+class Reading(tuple):
+    """(characters, x centres, confidence), and from Tesseract also the words and where the ink is."""
+    words = band = None
+
+
+class Tesseract:
+    """Reads one line in one language with the same interface as Recognizer."""
+    HEIGHT = 40
+
+    def __init__(self, models, language, raw=False):
+        """raw: take the line as it is; for Punjabi the usual layout analysis often finds nothing."""
+        self.models, self.language, self.raw, self.local = models, language, raw, threading.local()
+
+    def __call__(self, crop):
+        import tesserocr as t
+        api = getattr(self.local, "api", None)         # they can't be shared between threads
+        if api is None:
+            api = self.local.api = t.PyTessBaseAPI(path=self.models, lang=self.language, psm=t.PSM.RAW_LINE if self.raw else t.PSM.SINGLE_LINE, oem=t.OEM.LSTM_ONLY)
+        g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        if np.median(g) < 128:
+            g = 255 - g
+        s = self.HEIGHT / g.shape[0]
+        g = cv2.resize(g, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC if s > 1 else cv2.INTER_AREA)
+        pad = 4 if self.raw else 8
+        g = cv2.copyMakeBorder(g, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
+        api.SetImageBytes(g.tobytes(), g.shape[1], g.shape[0], 1, g.shape[1])
+        api.Recognize()
+        words, conf, top, bottom = [], [], crop.shape[0], 0
+        it, level = api.GetIterator(), t.RIL.WORD
+        for w in t.iterate_level(it, level) if it else ():
+            try:
+                box, text = w.BoundingBox(level), w.GetUTF8Text(level).strip().strip("\u200e\u200f")
+            except RuntimeError:                       # nothing was found
+                continue
+            if box and text:
+                x0, y0, x1, y1 = ((v - pad) / s for v in box)
+                words.append((text, max(0.0, x0), min(float(crop.shape[1]), x1), False))
+                conf.append(w.Confidence(level) / 100)
+                top, bottom = min(top, y0), max(bottom, y1)
+        whole = api.GetUTF8Text().split()
+        if len(whole) == len(words):                   # word by word, right-to-left letters come out mirrored
+            words = [(t.strip("\u200e\u200f") or w[0], *w[1:]) for t, w in zip(whole, words)]
+        api.Clear()
+        text = " ".join(w[0] for w in words)
+        # it is stricter with itself than the other models: 0.65 is a typical good line in some languages
+        r = Reading((list(text), None, 0.5 + 0.5 * float(np.average(conf, weights=[len(w[0]) for w in words])) if words else 0.0))
+        r.words, r.band = words, (max(0.0, top), min(float(crop.shape[0]), bottom))
+        return r
+
+
+class Script:
+    """A model that is only asked about lines the main one can't read, and only believed
+    when it finds the letters it is for."""
+
+    def __init__(self, id, model, letters):
+        self.id, self.model, self.letters = id, model, re.compile(f"[{letters}]")
+
+    def share(self, chars):
+        n = len(self.letters.findall("".join(chars)))
+        return n / len(chars) if n > 1 else 0.0                # a single one is more likely an icon
+
+    def suspects(self, main):
+        """The main model is sure of itself, but may have skipped letters."""
+        return self.share(main) >= 0.3                         # it knows Greek, but without accents
+
+    def accepts(self, r, main):
+        if self.share(r[0]) < 0.3:
+            return False
+        # Tesseract finds a few letters in any speck: the shorter, the surer it has to be (measured)
+        n = len(self.letters.findall("".join(r[0])))
+        return getattr(r, "words", None) is None or n > 15 or r[2] > min(0.97, 0.75 + 0.6 / n)
+
+
+class Vietnamese(Script):
+    """Latin letters, of which the main model silently drops those with two accents."""
+    HINT = re.compile("[àáãèéìíòóõùúýăâđêôơư]", re.I)
+    FOREIGN = re.compile("[ąćčęěğłńňőřśšşșťțůűźżžäåæçëîïñöøœßûü]", re.I)
+
+    def suspects(self, main):
+        text = "".join(main)
+        return bool(self.HINT.search(text)) and not self.FOREIGN.search(text)
+
+    def accepts(self, r, main):
+        chars = r[0]
+        letters = lambda t: sum(c.isalpha() for c in t)
+        return self.share(chars) > 0 and letters(chars) > letters(main) and not self.FOREIGN.search("".join(main))
+
+
 class OCR:
-    def __init__(self, models, threads=4, det_threads=None, backend="openvino", det="PP-OCRv6_det_tiny", rec="PP-OCRv6_rec_small", cyrillic="eslav_PP-OCRv5_rec_mobile", cache_dir=None, **det_kw):
+    def __init__(self, models, threads=4, det_threads=None, backend="openvino", det="PP-OCRv6_det_tiny", rec="PP-OCRv6_rec_small", cache_dir=None, **det_kw):
         M = OvModel if backend == "openvino" else OrtModel
         p = lambda n: os.path.join(models, n + ".onnx")
         self.threads, self.name = threads, f"PP-OCRv6 ({backend})"
         self.det = Detector(M(p(det), det_threads or threads, 1, cache_dir), **det_kw)
         self.rec = None                            # loaded by the first read: often nobody needs it
         self._load_rec = lambda: Recognizer(M(p(rec), threads, threads, cache_dir), _onnx_characters(p(rec)))
-        for name in (det, rec):
-            if not os.path.exists(p(name)):
-                raise FileNotFoundError(p(name))
-        self.cyrillic = None
-        if cyrillic and os.path.exists(p(cyrillic)):
-            self.cyrillic = Lazy(lambda: Recognizer(M(p(cyrillic), 1, 1, cache_dir), _onnx_characters(p(cyrillic))))
+        if not os.path.exists(p(det)):
+            raise FileNotFoundError(p(det))
+        self.has_main = os.path.exists(p(rec))
+        self.scripts = []
+        for e in LANGUAGES:
+            file = next((f for f in (e["file"], e.get("older")) if f and os.path.exists(os.path.join(models, f))), None)
+            if e["id"] == MAIN or not file:
+                continue
+            name, kind = os.path.splitext(file)
+            model = Tesseract(models, name, e.get("raw", False)) if kind == ".traineddata" else Lazy(lambda n=name: Recognizer(M(p(n), 1, 1, cache_dir), _onnx_characters(p(n))))
+            self.scripts.append((Vietnamese if e["id"] == "vie" else Script)(e["id"], model, e["letters"]))
         self.pool = ThreadPoolExecutor(threads, thread_name_prefix="rec")
         self.cache, self.cache_size, self.cache_lock = OrderedDict(), 4000, threading.Lock()
 
     def load(self):
         """Load the recogniser.  Call it from one thread, before anything reads in the pool."""
-        if self.rec is None:
+        if self.rec is None and self.has_main:
             rec = self._load_rec()
             # The binding's lazy one-time initialisation deadlocks (about 1 start in 15) when two
             # threads enter it together, so go through it here first.
             rec.model(np.zeros((1, 3, REC_H, WIDTHS[0]), np.float32)).max()
             self.rec = rec
+
+    @property
+    def can_read(self):
+        return self.has_main or bool(self.scripts)
 
     def release(self):
         """Give the models' working buffers back; the next run re-allocates them."""
@@ -314,7 +417,7 @@ class OCR:
                 em = m
         top, bot = max(0, y0 + base - 0.985 * em), min(H, y0 + base + 0.255 * em)
         ws = [{"text": t, "box": [x0 + a, top, b - a, bot - top], **({"glue": True} if g else {})} for t, a, b, g in words]
-        L, R = ws[0]["box"][0], ws[-1]["box"][0] + ws[-1]["box"][2]
+        L, R = min(w["box"][0] for w in ws), max(w["box"][0] + w["box"][2] for w in ws)      # may run right to left
         return {"text": text, "box": [L, top, R - L, bot - top], "conf": round(conf, 3), "block": block, "words": ws}
 
     def _read(self, crop):
@@ -335,22 +438,45 @@ class OCR:
 
     def _recognise(self, crop):
         h, w = crop.shape[:2]
-        chars, cx, conf = self.rec(crop)
-        # no Cyrillic in the main model: it skips those letters, so the line comes out too sparse
-        sparse = len(chars) * 0.33 * h < 0.6 * w
-        if self.cyrillic and (conf < 0.88 or sparse) and w > h:
-            r2 = self.cyrillic(crop)
-            if r2[2] > (0.7 if sparse else max(conf, 0.7)) and sum("\u0400" <= c <= "\u04ff" for c in r2[0]) >= 0.3 * len(r2[0]):
-                chars, cx, conf = r2
+        r = self.rec(crop) if self.rec else ([], [], 0.0)
+        # the main model skips letters it doesn't know, so the line comes out too sparse
+        sparse = sum(0.8 if is_cjk(c) else 0.33 for c in r[0]) * h < 0.6 * w
+        if w > h:
+            r = self._other_script(crop, r, sparse)
+        chars, cx, conf = r
         if not chars or conf < 0.5:
             return None
+        if getattr(r, "words", None):
+            top, bottom = r.band
+            em = float(np.clip((bottom - top) / 1.1, 0.45 * h, 1.2 * h))
+            return "".join(chars), snap_to_gaps(r.words, crop), em, bottom - 0.2 * em, conf
         text, words, clean, em, base = split_words(chars, cx, crop)
+        if _INDIC.search(text) and words:              # its letters are stacked, so their positions are vague
+            words = snap_to_gaps(words, crop)
         if not words or len(text) == 1 and (conf < 0.75 or not clean):      # specks inside pictures
             return None
         if "ł" not in text and _ZL.search(text):      # "12,50 zł" in small type reads as "zt"
             text = _ZL.sub("zł", text)
             words = [("zł", *q[1:]) if q[0] == "zt" and p[0][-1:].isdigit() else q for p, q in zip([("",)] + words, words)]
         return text, words, em, base, conf
+
+    def _other_script(self, crop, main, sparse):
+        """A better reading by one of the other scripts' models, or `main`."""
+        unsure = sparse or main[2] < 0.88
+        best, need = main, 0.7 if sparse else max(main[2], 0.7)
+        todo = list(self.scripts)
+        while todo:
+            s = todo.pop(0)
+            missed = s.suspects(main[0])
+            if not unsure and not missed:
+                continue
+            r = s.model(crop)
+            if r[2] > (0.7 if missed and best is main else need) and s.accepts(r, main[0]):
+                best, need = r, r[2]
+                if need > 0.93:                        # only another language in the same script can do better
+                    todo = [o for o in todo if o.share(r[0]) >= 0.3]
+                    self.scripts = [s, *(o for o in self.scripts if o is not s)]      # likely the next line's too
+        return best
 
     def locate(self, img, cancelled=lambda: False):
         """Where the text is, without reading it -> (boxes, paragraph ids, pane ids)."""

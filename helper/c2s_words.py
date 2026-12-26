@@ -16,6 +16,11 @@ def is_cjk(c):
     return 0x2E80 <= o <= 0x9FFF or 0xAC00 <= o <= 0xD7AF or 0xF900 <= o <= 0xFAFF or 0xFF00 <= o <= 0xFFEF or 0x20000 <= o <= 0x3FFFF
 
 
+def is_unspaced(c):
+    """Written without spaces, so every character counts as a word.  Korean has spaces."""
+    return is_cjk(c) and not 0xAC00 <= ord(c) <= 0xD7AF
+
+
 def _extent(text):
     """(ink height above baseline, ink depth below) in em for this string in a typical UI font."""
     top = bot = 0.0
@@ -234,6 +239,42 @@ def split_words(chars, centres, crop):
     return text, words, ink.clean, em, base
 
 
+def snap_to_gaps(words, crop):
+    """Move word edges that are only roughly right to the gaps between the words.
+
+    words: [(text, x0, x1, glue)] in reading order, which may be right to left."""
+    d = crop.astype(np.int16)
+    d = np.abs(d - np.median(d.reshape(-1, 3), axis=0)).max(2)
+    cols = (d > max(24.0, 0.35 * np.percentile(d, 99))).any(0)
+    ink = np.flatnonzero(cols)
+    if not len(ink) or cols.mean() > 0.97:             # a busy background has no gaps to go by
+        return words
+    blank = np.flatnonzero(~cols)
+    runs = [(int(r[0]), int(r[-1]) + 1) for r in np.split(blank, np.flatnonzero(np.diff(blank) > 1) + 1) if len(r) and ink[0] < r[0] < ink[-1]]
+    order = sorted(range(len(words)), key=lambda i: words[i][1] + words[i][2])
+    box = [[words[i][1], words[i][2]] for i in order]
+    mid = [(a + b) / 2 for a, b in box]
+    box[0][0], box[-1][1] = float(ink[0]), float(ink[-1] + 1)
+    n = len(box) - 1
+    widest = sorted(runs, key=lambda r: r[0] - r[1])
+    width = [b - a for a, b in widest] + [0]
+    sure = 0 < n <= len(runs) and width[n - 1] >= 1.3 * width[n] + 1      # exactly as many word gaps as expected
+    for k, gap in enumerate(sorted(widest[:n]) if sure else ()):
+        box[k][1], box[k + 1][0] = map(float, gap)
+    for k in range(0 if sure else n):
+        want = (box[k][1] + box[k + 1][0]) / 2
+        near = [r for r in runs if mid[k] < (r[0] + r[1]) / 2 < mid[k + 1] and abs((r[0] + r[1]) / 2 - want) < 0.7 * len(crop)]
+        if near:                                       # letters have gaps too, but narrower ones
+            box[k][1], box[k + 1][0] = map(float, max(near, key=lambda r: r[1] - r[0] - 0.15 * abs((r[0] + r[1]) / 2 - want)))
+        elif box[k][1] > box[k + 1][0]:
+            box[k][1] = box[k + 1][0] = want
+    out = list(words)
+    for i, (a, b) in zip(order, box):
+        if b > a:
+            out[i] = (words[i][0], max(0.0, a - 1), min(float(crop.shape[1]), b + 1), words[i][3])
+    return out
+
+
 def _half(c, pitch, em):
     if is_cjk(c):
         return 0.5 * em
@@ -305,11 +346,11 @@ def _restore_spaces(chars, cx, cols, ranges, em, clean):
 
 def _cjk_split(t, cx, x0, x1, cols, spaced):
     """One entry per CJK character (no spaces there), one per run of anything else."""
-    if not any(is_cjk(c) for c in t):
+    if not any(is_unspaced(c) for c in t):
         return [(t, float(x0), float(x1), False)]
     parts, s = [], 0
     for i in range(1, len(t) + 1):
-        if i == len(t) or is_cjk(t[i]) or is_cjk(t[i - 1]):
+        if i == len(t) or is_unspaced(t[i]) or is_unspaced(t[i - 1]):
             parts.append((s, i))
             s = i
     cuts = [x0]

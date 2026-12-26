@@ -224,7 +224,7 @@ class Worker(threading.Thread):
         job.img = img = job.load(self.ocr.pool)
         job.boxes, blocks, panes = self.ocr.locate(img, job.gone.is_set)
         self.emit(job, "boxes", lines=[{"i": i, "box": r1([b[0], b[1], b[2] - b[0], b[3] - b[1]]), "block": k, "pane": p}
-                                       for i, (b, k, p) in enumerate(zip(job.boxes, blocks, panes))])
+                                       for i, (b, k, p) in enumerate(zip(job.boxes, blocks, panes)) if self.ocr.can_read])
         job.blocks = blocks
 
         def report(event, find):
@@ -293,6 +293,7 @@ def main():
     try:
         import cv2
         cv2.setNumThreads(1)
+        os.environ.setdefault("OMP_THREAD_LIMIT", "1")         # Tesseract: one line per thread is faster
         from c2s_ocr import OCR
         cores = os.cpu_count() or 4
         # finding text is short and everybody waits for it, so it may use more threads

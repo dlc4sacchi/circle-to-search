@@ -8,7 +8,18 @@ import Gtk from 'gi://Gtk';
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
 const DATA_DIR = GLib.build_filenamev([GLib.get_user_data_dir(), 'circle-to-search']);
+const MODELS_DIR = GLib.build_filenamev([DATA_DIR, 'models']);
 const PYTHON = GLib.build_filenamev([DATA_DIR, 'venv', 'bin', 'python']);
+
+/** The languages text recognition can be taught, from the list setup.sh downloads from. */
+function readLanguages(extensionPath) {
+    const [, bytes] = GLib.file_get_contents(`${extensionPath}/helper/languages.json`);
+    return JSON.parse(new TextDecoder().decode(bytes)).map(({id, title, subtitle, size, file, older}) => ({
+        id, title, subtitle: subtitle ?? '', size,
+        files: [file, older].filter(f => f).map(f => Gio.File.new_for_path(GLib.build_filenamev([MODELS_DIR, f]))),
+    }));
+}
+const isAdded = language => language.files.some(file => file.query_exists(null));
 
 /** Asks for a new shortcut. Calls `onChosen` with an accelerator, or '' to disable. */
 const ShortcutDialog = GObject.registerClass(
@@ -82,7 +93,7 @@ export default class CircleToSearchPreferences extends ExtensionPreferences {
 
         const text = new Adw.PreferencesGroup({title: _('Text Recognition')});
         page.add(text);
-        this._addRecognition(text, settings);
+        this._addRecognition(text, settings, window);
 
         const help = new Adw.PreferencesGroup();
         page.add(help);
@@ -99,7 +110,7 @@ export default class CircleToSearchPreferences extends ExtensionPreferences {
     }
 
     /** A switch once the helper is installed; before that, an Install button. */
-    _addRecognition(group, settings) {
+    _addRecognition(group, settings, window) {
         const toggle = this._switch(settings, 'recognize-text', _('Text Recognition'),
             _('Find selectable text and objects on this device, without sending anything'));
         const install = new Adw.ActionRow({
@@ -112,17 +123,20 @@ export default class CircleToSearchPreferences extends ExtensionPreferences {
         install.add_suffix(button);
         group.add(toggle);
         group.add(install);
+        const languageRow = this._languages(window);
+        group.add(languageRow);
 
         const sync = () => {
             const installed = GLib.file_test(PYTHON, GLib.FileTest.IS_EXECUTABLE);
             toggle.visible = installed;
             install.visible = !installed;
+            languageRow.visible = installed;
         };
         sync();
         button.connect('clicked', () => {
             button.visible = false;
             bar.visible = true;
-            this._install(
+            this._install([],
                 (fraction, message) => {
                     bar.fraction = fraction;
                     install.subtitle = GLib.markup_escape_text(message, -1);
@@ -136,14 +150,83 @@ export default class CircleToSearchPreferences extends ExtensionPreferences {
                         button.label = _('Try Again');
                     }
                     sync();
+                    if (!error)
+                        languageRow.activate();     // nothing can be read before one is added
                 });
         });
     }
 
-    _install(onProgress, onDone) {
+    /** A row that opens the page where languages are added and removed. */
+    _languages(window) {
+        const all = readLanguages(this.path);
+        const row = new Adw.ActionRow({title: _('Languages'), activatable: true});
+        row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        const sync = () => {
+            const added = all.filter(isAdded).map(({title}) => title);
+            row.subtitle = added.length ? added.join(', ') : _('Add a language to be able to select text');
+        };
+        sync();
+
+        const list = new Adw.PreferencesGroup({
+            description: _('Download the languages you want to select text in. The language of a text is detected automatically.'),
+        });
+        for (const language of all)
+            list.add(this._language(language, sync));
+        const page = new Adw.PreferencesPage();
+        page.add(list);
+        const view = new Adw.ToolbarView({content: page});
+        view.add_top_bar(new Adw.HeaderBar());
+        const subpage = new Adw.NavigationPage({title: _('Languages'), child: view});
+        row.connect('activated', () => window.push_subpage(subpage));
+        return row;
+    }
+
+    _language(language, onChanged) {
+        const {id, title, subtitle, size, files} = language;
+        const row = new Adw.ActionRow({title, subtitle});
+        const bar = new Gtk.ProgressBar({valign: Gtk.Align.CENTER, width_request: 120, visible: false});
+        const megabytes = new Gtk.Label({label: GLib.format_size(size), css_classes: ['dim-label', 'numeric']});
+        const button = (icon_name, tooltip_text) =>
+            new Gtk.Button({icon_name, tooltip_text, valign: Gtk.Align.CENTER, css_classes: ['flat']});
+        const add = button('folder-download-symbolic', _('Download'));
+        const remove = button('user-trash-symbolic', _('Remove'));
+        for (const widget of [megabytes, bar, add, remove])
+            row.add_suffix(widget);
+        const sync = () => {
+            const added = isAdded(language);
+            bar.visible = false;
+            megabytes.visible = add.visible = !added;
+            remove.visible = added;
+            onChanged();
+        };
+        sync();
+        add.connect('clicked', () => {
+            megabytes.visible = add.visible = false;
+            bar.fraction = 0;
+            bar.visible = true;
+            row.subtitle = subtitle;
+            this._install(['--add', id], fraction => (bar.fraction = fraction), error => {
+                if (error)
+                    row.subtitle = GLib.markup_escape_text(error, -1);
+                sync();
+            });
+        });
+        remove.connect('clicked', () => {
+            row.subtitle = subtitle;
+            try {
+                files.filter(file => file.query_exists(null)).forEach(file => file.delete(null));
+            } catch (e) {
+                row.subtitle = GLib.markup_escape_text(e.message, -1);
+            }
+            sync();
+        });
+        return row;
+    }
+
+    _install(args, onProgress, onDone) {
         let process;
         try {
-            process = Gio.Subprocess.new(['bash', `${this.path}/helper/setup.sh`],
+            process = Gio.Subprocess.new(['bash', `${this.path}/helper/setup.sh`, ...args],
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
         } catch (e) {
             onDone(e.message);

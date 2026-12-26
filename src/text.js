@@ -30,6 +30,8 @@ const bottom = b => b.y + b.height;
 const beyond = (v, start, size) => Math.max(start - v, 0, v - start - size);
 const overlapX = (a, b) => Math.min(right(a), right(b)) - Math.max(a.x, b.x);
 const overlapY = (a, b) => Math.min(bottom(a), bottom(b)) - Math.max(a.y, b.y);
+/** Hebrew, Arabic and the like: the first word is the rightmost. */
+const isRtl = ({words}) => words?.length > 1 && words[0].box.x > words.at(-1).box.x;
 const sameRow = (a, b) => overlapY(a, b) > 0.5 * Math.min(a.height, b.height);
 
 const bare = word => word.replace(/^[("'“‘[]+|[)"'”’\].,;:!?…]+$/g, '') || word;
@@ -318,11 +320,13 @@ export class TextModel {
                 .sort((a, b) => a[0] - b[0])[0]?.[1];
             return next ? {line: next, x} : point;
         }
+        if (isRtl(line))
+            dx = -dx;
         const word = line.words && line.words[this._word(point) + dx];
         if (word)
             return {line, x: word.box.x + word.box.width / 2};
         const next = pane[pane.indexOf(line) + dx];
-        return next ? {line: next, x: dx > 0 ? next.box.x : right(next.box)} : point;
+        return next ? {line: next, x: dx > 0 !== isRtl(next) ? next.box.x : right(next.box)} : point;
     }
 
     /** One rectangle per line. */
@@ -362,7 +366,8 @@ export class TextModel {
         const block = this._blockOf(a);
         if (block && block === this._blockOf(b)) {
             const next = b.words[0].box.width + 0.3 * a.box.height;
-            return right(block.box) - right(a.box) < next ? ' ' : '\n';
+            const room = isRtl(a) ? a.box.x - block.box.x : right(block.box) - right(a.box);
+            return room < next ? ' ' : '\n';
         }
         if (sameRow(a.box, b.box))
             return '\t';

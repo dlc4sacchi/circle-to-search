@@ -42,6 +42,12 @@ Log out and back in, then enable **Circle to Search** in the Extensions app. Ope
 its preferences and choose **Install** under **Text Recognition** if you want
 selectable on-screen text. Circling and image search work without text recognition.
 
+No languages are included. Download the ones you want to select text in under
+**Languages**: Latin-alphabet languages with Chinese and Japanese (21 MB),
+Cyrillic-alphabet languages (8 MB), and 26 more, including Arabic, Bengali, Greek,
+Hebrew, Hindi, Korean, Thai, and Vietnamese (0.4–14 MB each). The language of a
+text is detected automatically. The full list is in `helper/languages.json`.
+
 ### Requirements
 
 - GNOME Shell 51

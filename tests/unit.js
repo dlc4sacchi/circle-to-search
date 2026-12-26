@@ -74,6 +74,15 @@ const drag = (t, x1, y1, x2, y2) => { const a = at(t, x1, y1); return t.text(t.b
     eq('real line breaks stay', drag(list, 105, 108, 230, 130), 'One\nThree items here');
 }
 {
+    // Right to left: the first word is the rightmost
+    const line = (y, words, xs) => ({block: 1, pane: 1, box: R(Math.min(...xs), y, 300 - Math.min(...xs), 18),
+        words: words.map((text, i) => ({text, box: R(xs[i], y, (i ? xs[i - 1] - 8 : 300) - xs[i], 18)}))});
+    const t = model([line(100, ['פתח', 'את', 'ההגדרות'], [260, 220, 100]), line(122, ['ובחר', 'שפה'], [250, 200])]);
+    eq('right to left, within a line', drag(t, 290, 108, 230, 108), 'פתח את');
+    eq('right to left, across lines', drag(t, 230, 108, 280, 130), 'את ההגדרות ובחר');
+    eq('right to left, the left key goes on', t.step(at(t, 290, 108), -1, 0).x, 236);
+}
+{
     // A page with a sidebar, a table and a paragraph, like the one that went wrong
     const t = model([
         L('s1', 20, 200, 'Agent friction audit', {pane: 2}), L('s2', 20, 260, 'Working', {pane: 2}), L('s3', 20, 330, 'Mooon Website', {pane: 2}),

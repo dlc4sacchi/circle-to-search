@@ -260,6 +260,68 @@ class Protocol(unittest.TestCase):
         self.assertFalse(list(mods), "telemetry package present")
 
 
+class Scripts(unittest.TestCase):
+    """Which language's reading wins, with made-up models."""
+
+    def pick(self, main, *others, sparse=False):
+        from c2s_ocr import LANGUAGES, OCR, Script, Vietnamese
+        letters = {e["id"]: e.get("letters") for e in LANGUAGES}
+        ocr, self.asked = OCR.__new__(OCR), []
+        reading = lambda text, conf: (list(text), list(range(len(text))), conf)
+        ocr.scripts = [(Vietnamese if n == "vie" else Script)(n, lambda crop, n=n, r=reading(*r): self.asked.append(n) or r, letters[n]) for n, *r in others]
+        return "".join(ocr._other_script(None, reading(*main), sparse)[0])
+
+    def test_sure_line_asks_nobody(self):
+        self.assertEqual(self.pick(("Settings", 0.99), ("korean", "설정", 0.99), ("vie", "Sếttịngss", 0.99)), "Settings")
+        self.assertEqual(self.asked, [])
+
+    def test_own_script_wins(self):
+        self.assertEqual(self.pick(("", 0.0), ("cyrillic", "abc", 0.99), ("korean", "설정 메뉴", 0.95)), "설정 메뉴")
+        self.assertEqual(self.pick(("  ", 0.99), ("cyrillic", "језик", 0.9), sparse=True), "језик")
+
+    def test_same_script_compares(self):
+        self.assertEqual(self.pick(("", 0.0), ("ara", "اللغه", 0.92), ("fas", "اللغة", 0.97)), "اللغة")
+
+    def test_digits_and_single_letters_prove_nothing(self):
+        self.assertEqual(self.pick(("82%", 0.8), ("devanagari", "८2%", 0.99)), "82%")
+        self.assertEqual(self.pick(("", 0.0), ("cyrillic", "о", 0.99)), "")
+
+    def test_short_tesseract_readings_must_be_sure(self):
+        from c2s_ocr import Reading, Script
+        def accepts(text, conf):
+            r = Reading((list(text), None, conf))
+            r.words = [(text, 0, 1, False)]
+            return Script("hye", None, "\u0531-\u0587").accepts(r, [])
+        self.assertFalse(accepts("Շօ", 0.9))
+        self.assertTrue(accepts("կարգավորումները", 0.9))
+
+    def test_edges_move_to_the_gaps(self):
+        from c2s_words import snap_to_gaps
+        crop = np.full((20, 120, 3), 255, np.uint8)
+        for a, b in ((5, 20), (22, 40), (50, 80), (90, 110)):              # the first two are one word
+            crop[4:16, a:b] = 0
+        rough = [("c", 84, 118, False), ("b", 44, 93, False), ("a", 0, 53, False)]      # right to left
+        self.assertEqual([w[1:3] for w in snap_to_gaps(rough, crop)], [(89, 111), (49, 81), (4, 41)])
+        busy = np.random.default_rng(0).integers(0, 255, crop.shape, np.uint8)
+        self.assertEqual(snap_to_gaps(rough, busy), rough)
+
+    def test_greek_without_accents(self):
+        self.assertEqual(self.pick(("γλσσα", 0.95), ("korean", "설정", 0.99), ("el", "γλώσσα", 0.96)), "γλώσσα")
+        self.assertEqual(self.asked, ["el"])
+
+    def test_vietnamese_only_adds_letters(self):
+        self.assertEqual(self.pick(("cài đt và chn", 1.0), ("vie", "cài đặt và chọn", 0.97)), "cài đặt và chọn")
+        self.assertEqual(self.pick(("główną drogę", 0.95), ("vie", "glówną drọgẹẹ", 0.99)), "główną drogę")
+        self.assertEqual(self.pick(("été à Paris", 0.95), ("vie", "ếté à Pảris", 0.99)), "été à Paris")
+
+    def test_catalogue(self):
+        from c2s_ocr import LANGUAGES
+        self.assertEqual(len({e["id"] for e in LANGUAGES}), len(LANGUAGES))
+        for e in LANGUAGES:
+            self.assertRegex(e["sha256"], "^[0-9a-f]{64}$")
+            self.assertTrue(e["url"].startswith("https://") and e["url"].endswith("/" + e["file"]))
+
+
 class Lifetime(unittest.TestCase):
     def ends(self, h, within):
         try:
@@ -283,6 +345,19 @@ class Lifetime(unittest.TestCase):
         t = time.time()
         self.ends(h, 25)
         self.assertGreater(time.time() - t, 1.5)
+
+    def test_no_languages(self):
+        """Objects and codes are still found, but no text is offered."""
+        with tempfile.TemporaryDirectory(prefix="c2s-test-") as d:
+            det = "PP-OCRv6_det_tiny.onnx"
+            os.symlink(pathlib.Path(sys.prefix).parent / "models" / det, os.path.join(d, det))
+            h = Helper("--models", d)
+            self.assertEqual(h.ready["event"], "ready")
+            h.send(id=1, op="analyze", path=str(HERE / "fixtures" / "page.png"))
+            ev = {e["event"]: e for e in h.until_done(1)}
+            h.close()
+        self.assertEqual(ev["boxes"]["lines"], [])
+        self.assertTrue(ev["regions"]["regions"] and ev["codes"]["codes"])
 
     def test_missing_models(self):
         h = Helper("--models", "/nonexistent")

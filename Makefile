@@ -1,5 +1,5 @@
 UUID := $(shell python3 -c 'import json; print(json.load(open("metadata.json"))["uuid"])')
-FILES := metadata.json extension.js prefs.js stylesheet.css LICENSE src icons/*.svg helper/*.py helper/setup.sh helper/requirements.txt schemas/*.xml
+FILES := metadata.json extension.js prefs.js stylesheet.css LICENSE src icons/*.svg helper/*.py helper/languages.json helper/setup.sh helper/requirements.txt schemas/*.xml
 
 .PHONY: pack install uninstall test
 pack:
